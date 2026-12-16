@@ -50,7 +50,7 @@ export default function DownloadsPanel() {
         <TextInput value={url} onChangeText={setUrl} autoCapitalize="none" keyboardType="url" placeholder="https://provider.example/file.mp4" placeholderTextColor={C.muted} style={styles.input} />
         <TextInput value={fileName} onChangeText={setFileName} placeholder="File name (optional)" placeholderTextColor={C.muted} style={styles.input} />
         <Pressable onPress={startDownload} style={styles.button}><Text style={styles.buttonText}>Choose location & download</Text></Pressable>
-        {message ? <Text accessibilityRole="status" style={styles.message}>{message}</Text> : null}
+        {message ? <Text accessibilityLiveRegion="polite" style={styles.message}>{message}</Text> : null}
         {!desktop ? <Text style={styles.note}>The download manager requires the installed HOMEBOOK desktop application.</Text> : null}
       </View>
       <View style={styles.card}>
