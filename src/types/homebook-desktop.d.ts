@@ -1,5 +1,13 @@
 export {};
 
+type HomebookUpdateStatus = {
+  status: string;
+  message: string;
+  version?: string;
+  releaseName?: string;
+  releaseDate?: string;
+};
+
 declare global {
   interface Window {
     homebookDesktop?: {
@@ -39,6 +47,27 @@ declare global {
       }>;
 
       cancelMediaScan: () => Promise<boolean>;
+
+      startDownload: (payload: { url: string; fileName?: string }) => Promise<{
+        cancelled?: boolean;
+        id?: string;
+        fileName?: string;
+        savePath?: string;
+      }>;
+      cancelDownload: (id: string) => Promise<boolean>;
+      onDownloadProgress: (callback: (progress: {
+        id: string;
+        fileName: string;
+        receivedBytes: number;
+        totalBytes: number;
+        state: string;
+        savePath?: string;
+      }) => void) => () => void;
+
+      getUpdateStatus: () => Promise<HomebookUpdateStatus>;
+      checkForUpdates: () => Promise<HomebookUpdateStatus>;
+      installUpdate: () => Promise<boolean>;
+      onUpdateStatus: (callback: (status: HomebookUpdateStatus) => void) => () => void;
     };
   }
 }
