@@ -162,7 +162,7 @@ function configureAutoUpdates() {
     return;
   }
   const feedUrl = process.env.HOMEBOOK_UPDATE_FEED_URL ||
-    `https://update.electronjs.org/Bryanna-21/HOMEBOOK/${process.platform}-${process.arch}/${app.getVersion()}`;
+    `https://update.electronjs.org/Bryanna-21/HOMEBOOK/${process.platform}/${app.getVersion()}`;
   try {
     autoUpdater.setFeedURL({ url: feedUrl });
     autoUpdater.on("checking-for-update", () => publishUpdateState("checking", "Checking for updates…"));
