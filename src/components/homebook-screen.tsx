@@ -1,5 +1,7 @@
 import AnimatedBackground from '@/components/animated-background';
 import MediaLibraryPanel from '@/components/media-library-panel';
+import SourceSearchPanel from '@/components/source-search-panel';
+import DownloadsPanel from '@/components/downloads-panel';
 import { Image } from 'expo-image';
 import { SymbolView } from 'expo-symbols';
 import { useMemo, useState } from 'react';
@@ -452,77 +454,16 @@ export default function HomebookScreen({ screen }: Props) {
         </>
       )}
 
-      {screen === 'Search' && (
-        <>
-          <View style={styles.demoNotice}>
-            <View style={styles.demoNoticeDot} />
-            <Text style={styles.demoNoticeText}>SEARCHING SAMPLE DEMO CATALOGUE</Text>
-          </View>
-          {query.trim() ? (
-            searchResults.length ? (
-              <View style={styles.searchResultsGrid}>
-                {searchResults.map((item) => renderPoster(item, posterWidth))}
-              </View>
-            ) : (
-              <View style={styles.emptyCard}>
-                <Text style={styles.emptyTitle}>No matching demo titles</Text>
-                <Text style={styles.emptyText}>
-                  Try a different title, genre or media type.
-                </Text>
-              </View>
-            )
-          ) : (
-            <View style={styles.emptyCard}>
-              <Text style={styles.emptyTitle}>What would you like to find?</Text>
-              <Text style={styles.emptyText}>
-                Search the sample catalogue. Local library search will be
-                connected when media indexing is implemented.
-              </Text>
-            </View>
-          )}
-          {selectedMedia && (
-            <View style={styles.detailPanel}>
-              <View style={styles.detailHeader}>
-                <Text style={styles.detailEyebrow}>DEMO TITLE DETAILS</Text>
-                <Pressable onPress={() => setSelectedMedia(null)} hitSlop={12}>
-                  <Text style={styles.detailClose}>×</Text>
-                </Pressable>
-              </View>
-              <Text style={styles.detailTitle}>{selectedMedia.title}</Text>
-              <Text style={styles.detailSubtitle}>{selectedMedia.subtitle}</Text>
-              <Text style={styles.detailDisclaimer}>
-                Sample content only. Playback is not connected yet.
-              </Text>
-            </View>
-          )}
-        </>
-      )}
+      {screen === 'Search' && <SourceSearchPanel />}
 
       {screen === 'Library' && <MediaLibraryPanel />}
 
-      {(screen === 'Downloads' || screen === 'History') && (
+      {screen === 'Downloads' && <DownloadsPanel />}
+
+      {screen === 'History' && (
         <View style={styles.emptyCard}>
-          <View style={styles.emptyIcon}>
-            <SymbolView
-              name={screen === 'Downloads'
-                ? { ios: 'arrow.down.to.line', android: 'download', web: 'download' }
-                : { ios: 'clock', android: 'history', web: 'history' }}
-              size={29}
-              tintColor={C.primary}
-            />
-          </View>
-          <Text style={styles.emptyTitle}>
-            {screen === 'Downloads'
-              ? 'Nothing downloaded yet'
-              : 'Your viewing history is empty'}
-          </Text>
-          <Text style={styles.emptyText}>
-            {screen === 'Downloads'
-              ? 'Media saved to this device will appear here and be available offline.'
-              : 'Your watched media and saved playback positions will appear here.'}
-          </Text>
-          <View style={styles.emptyDivider} />
-          <Text style={styles.emptyFootnote}>HOMEBOOK · BY X EXILE</Text>
+          <Text style={styles.emptyTitle}>Your viewing history is empty</Text>
+          <Text style={styles.emptyText}>Your watched media and saved playback positions will appear here.</Text>
         </View>
       )}
 

@@ -5,6 +5,8 @@ const {
   ipcMain,
   net,
   protocol,
+  session,
+  autoUpdater,
 } = require("electron");
 const { spawn } = require("node:child_process");
 const fsSync = require("node:fs");
@@ -12,6 +14,8 @@ const { mkdir, stat, writeFile, rename } = require("node:fs/promises");
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
 const http = require("node:http");
+const { randomUUID } = require("node:crypto");
+const { isIP } = require("node:net");
 const { scanComputer, createMediaId, createMediaUri, VIDEO_TYPES } = require("./media-scanner.cjs");
 
 protocol.registerSchemesAsPrivileged([
@@ -45,6 +49,148 @@ let expoProcess;
 let mainWindow;
 let scanController = null;
 const trustedMedia = new Map();
+const pendingDownloadRequests = new Map();
+const activeDownloads = new Map();
+let updateState = { status: "not-checked", message: "Updates have not been checked." };
+
+function sendToRenderer(channel, payload) {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send(channel, payload);
+  }
+}
+
+function isAllowedDownloadUrl(rawUrl) {
+  let url;
+  try { url = new URL(rawUrl); } catch { return false; }
+  if (url.protocol !== "https:" || url.username || url.password) return false;
+  const host = url.hostname.toLowerCase().replace(/\\.$/, "");
+  const blockedDomains = [
+    "bilibili.com", "b23.tv", "hdslb.com", "bilivideo.com", "bilivideo.cn",
+    "localhost", "local",
+  ];
+  if (blockedDomains.some((domain) => host === domain || host.endsWith("." + domain))) return false;
+  if (host.endsWith(".localhost") || host.endsWith(".local")) return false;
+  // Do not allow downloads from literal IPs: this prevents access to private services.
+  if (isIP(host)) return false;
+  return true;
+}
+
+function registerDownloadHandling() {
+  session.defaultSession.on("will-download", (_event, item) => {
+    const sourceUrl = item.getURL();
+    const queue = pendingDownloadRequests.get(sourceUrl);
+    const request = queue?.shift();
+    if (!request) {
+      item.cancel();
+      return;
+    }
+    if (queue.length === 0) pendingDownloadRequests.delete(sourceUrl);
+    const { id, savePath } = request;
+    item.setSavePath(savePath);
+    activeDownloads.set(id, item);
+    const report = () => sendToRenderer("homebook:downloads:progress", {
+      id,
+      fileName: path.basename(savePath),
+      receivedBytes: item.getReceivedBytes(),
+      totalBytes: item.getTotalBytes(),
+      state: item.isPaused() ? "paused" : "downloading",
+    });
+    item.on("updated", report);
+    item.once("done", (_doneEvent, state) => {
+      activeDownloads.delete(id);
+      sendToRenderer("homebook:downloads:progress", {
+        id,
+        fileName: path.basename(savePath),
+        receivedBytes: item.getReceivedBytes(),
+        totalBytes: item.getTotalBytes(),
+        state,
+        savePath: state === "completed" ? savePath : undefined,
+      });
+    });
+    report();
+  });
+
+  ipcMain.handle("homebook:downloads:start", async (_event, payload = {}) => {
+    const rawUrl = typeof payload.url === "string" ? payload.url.trim() : "";
+    if (!isAllowedDownloadUrl(rawUrl)) {
+      throw new Error("Use a direct HTTPS download URL from a source that explicitly permits downloading. Bilibili video and CDN URLs are not accepted.");
+    }
+    const parsed = new URL(rawUrl);
+    const suggestedName = typeof payload.fileName === "string" && payload.fileName.trim()
+      ? path.basename(payload.fileName.trim())
+      : path.basename(parsed.pathname) || "homebook-download";
+    const safeName = suggestedName.replace(/[\\\\/:*?\"<>|]/g, "_").slice(0, 180) || "homebook-download";
+    const result = await dialog.showSaveDialog(mainWindow, {
+      title: "Save HOMEBOOK download",
+      defaultPath: path.join(app.getPath("downloads"), safeName),
+    });
+    if (result.canceled || !result.filePath) return { cancelled: true };
+    const id = randomUUID();
+    const queue = pendingDownloadRequests.get(rawUrl) || [];
+    queue.push({ id, savePath: result.filePath });
+    pendingDownloadRequests.set(rawUrl, queue);
+    try {
+      session.defaultSession.downloadURL(rawUrl);
+    } catch (error) {
+      queue.pop();
+      if (!queue.length) pendingDownloadRequests.delete(rawUrl);
+      throw error;
+    }
+    return { id, fileName: path.basename(result.filePath), savePath: result.filePath };
+  });
+
+  ipcMain.handle("homebook:downloads:cancel", (_event, id) => {
+    const item = activeDownloads.get(id);
+    if (!item) return false;
+    item.cancel();
+    return true;
+  });
+}
+
+function publishUpdateState(status, message, details = {}) {
+  updateState = { status, message, ...details };
+  sendToRenderer("homebook:updates:status", updateState);
+}
+
+function configureAutoUpdates() {
+  if (!app.isPackaged) {
+    publishUpdateState("development", "Automatic updates are available in packaged desktop releases.");
+    return;
+  }
+  if (!["win32", "darwin"].includes(process.platform)) {
+    publishUpdateState("unsupported", "Automatic desktop updates are not supported on this platform.");
+    return;
+  }
+  const feedUrl = process.env.HOMEBOOK_UPDATE_FEED_URL ||
+    `https://update.electronjs.org/Bryanna-21/HOMEBOOK/${process.platform}-${process.arch}/${app.getVersion()}`;
+  try {
+    autoUpdater.setFeedURL({ url: feedUrl });
+    autoUpdater.on("checking-for-update", () => publishUpdateState("checking", "Checking for updates…"));
+    autoUpdater.on("update-available", (info) => publishUpdateState("available", "An update is available and is downloading.", { version: info?.version }));
+    autoUpdater.on("update-not-available", () => publishUpdateState("current", "HOMEBOOK is up to date."));
+    autoUpdater.on("update-downloaded", (event, releaseNotes, releaseName, releaseDate) => publishUpdateState("downloaded", "An update is ready to install. Restart HOMEBOOK to apply it.", { releaseName, releaseDate }));
+    autoUpdater.on("error", (error) => publishUpdateState("error", error?.message || "Update check failed."));
+    setTimeout(() => {
+      try { autoUpdater.checkForUpdates(); }
+      catch (error) { publishUpdateState("error", error.message || "Update check failed."); }
+    }, 12000);
+  } catch (error) {
+    publishUpdateState("error", error.message || "Updater could not be initialized.");
+  }
+}
+
+ipcMain.handle("homebook:updates:get-status", () => updateState);
+ipcMain.handle("homebook:updates:check", () => {
+  if (!app.isPackaged || !["win32", "darwin"].includes(process.platform)) return updateState;
+  try { autoUpdater.checkForUpdates(); }
+  catch (error) { publishUpdateState("error", error.message || "Update check failed."); }
+  return updateState;
+});
+ipcMain.handle("homebook:updates:install", () => {
+  if (updateState.status !== "downloaded") return false;
+  autoUpdater.quitAndInstall();
+  return true;
+});
 
 function getMediaRegistryPath() {
   return path.join(app.getPath("userData"), "homebook-media-index.json");
@@ -376,6 +522,8 @@ app.whenReady()
   .then(async () => {
     await mkdir(getMediaDirectory(), { recursive: true });
     await loadMediaRegistry();
+    registerDownloadHandling();
+    configureAutoUpdates();
     registerMediaProtocol();
     registerTrustedLocalProtocol();
     await createWindow();
