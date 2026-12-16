@@ -1,0 +1,35 @@
+name: HOMEBOOK checks
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main, feat/bilibili-sources-downloads-updates]
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Check Electron main-process syntax
+        run: |
+          node --check electron/main.cjs
+          node --check electron/preload.cjs
+      - name: Lint
+        run: npm run lint
+      - name: Type-check
+        run: npx tsc --noEmit
+      - name: Export web application
+        run: npx expo export --platform web
