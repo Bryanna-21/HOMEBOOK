@@ -179,18 +179,6 @@ export default function HomebookScreen({ screen }: Props) {
     (item) => typeof item.progress === 'number',
   );
 
-  const searchResults = useMemo(() => {
-    const normalizedQuery = query.trim().toLowerCase();
-
-    if (!normalizedQuery) return [];
-
-    return demoMedia.filter((item) =>
-      `${item.title} ${item.subtitle} ${item.genre} ${item.category}`
-        .toLowerCase()
-        .includes(normalizedQuery),
-    );
-  }, [query]);
-
   const renderPoster = (item: MediaItem, width: number) => (
     <Pressable
       key={item.id}
@@ -296,7 +284,7 @@ export default function HomebookScreen({ screen }: Props) {
         <Text style={styles.subtitle}>{descriptions[screen]}</Text>
       </View>
 
-      {(screen === 'Home' || screen === 'Search') && (
+      {screen === 'Home' && (
         <View style={styles.searchBox}>
           <SymbolView
             name={{ ios: 'magnifyingglass', android: 'search', web: 'search' }}
