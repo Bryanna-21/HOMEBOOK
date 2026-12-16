@@ -4,8 +4,6 @@ import { Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } fr
 type DownloadProgress = { id: string; fileName: string; receivedBytes: number; totalBytes: number; state: string; savePath?: string };
 type UpdateStatus = { status: string; message: string; version?: string };
 
-declare global { interface Window { homebookDesktop?: { startDownload: (payload: { url: string; fileName?: string }) => Promise<{ cancelled?: boolean; id?: string; fileName?: string }>; cancelDownload: (id: string) => Promise<boolean>; onDownloadProgress: (callback: (progress: DownloadProgress) => void) => () => void; getUpdateStatus: () => Promise<UpdateStatus>; checkForUpdates: () => Promise<UpdateStatus>; installUpdate: () => Promise<boolean>; onUpdateStatus: (callback: (status: UpdateStatus) => void) => () => void } } }
-
 const C = { background: '#0D1726', primary: '#28C7F2', text: '#F3F8FC', muted: '#8FA5B8', border: '#1C3042' };
 function formatBytes(value: number) { if (!Number.isFinite(value) || value <= 0) return '0 B'; const units = ['B', 'KB', 'MB', 'GB']; const index = Math.min(Math.floor(Math.log(value) / Math.log(1024)), units.length - 1); return `${(value / 1024 ** index).toFixed(index ? 1 : 0)} ${units[index]}`; }
 

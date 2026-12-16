@@ -63,7 +63,7 @@ function isAllowedDownloadUrl(rawUrl) {
   let url;
   try { url = new URL(rawUrl); } catch { return false; }
   if (url.protocol !== "https:" || url.username || url.password) return false;
-  const host = url.hostname.toLowerCase().replace(/\\.$/, "");
+  const host = url.hostname.toLowerCase().replace(/\.$/, "");
   const blockedDomains = [
     "bilibili.com", "b23.tv", "hdslb.com", "bilivideo.com", "bilivideo.cn",
     "localhost", "local",
