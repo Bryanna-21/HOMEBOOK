@@ -2,6 +2,9 @@ import { useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import LocalVideoPlayer from '@/components/local-video-player';
 import { useMediaLibrary } from '@/features/media/use-media-library';
+import type { MediaRecord, PlaybackRecord } from '@/features/media/types';
+
+type HistoryEntry = { record: PlaybackRecord; media: MediaRecord };
 
 const C = { background: '#0D1726', raised: '#122238', primary: '#28C7F2', text: '#F3F8FC', muted: '#8FA5B8', border: '#1C3042', danger: '#FF8585' };
 
@@ -23,7 +26,7 @@ export default function HistoryPanel() {
 
   const entries = useMemo(() => history
     .map((record) => ({ record, media: media.find((item) => item.id === record.mediaId) }))
-    .filter((entry): entry is { record: typeof history[number]; media: NonNullable<typeof entry.media> } => Boolean(entry.media)),
+    .filter((entry): entry is HistoryEntry => Boolean(entry.media)),
   [history, media]);
 
   const selected = entries.find((entry) => entry.media.id === selectedId)?.media ?? null;
