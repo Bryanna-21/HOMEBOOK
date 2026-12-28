@@ -2,6 +2,7 @@ import AnimatedBackground from '@/components/animated-background';
 import MediaLibraryPanel from '@/components/media-library-panel';
 import SourceSearchPanel from '@/components/source-search-panel';
 import DownloadsPanel from '@/components/downloads-panel';
+import HistoryPanel from '@/components/history-panel';
 import { Image } from 'expo-image';
 import { SymbolView } from 'expo-symbols';
 import { useMemo, useState } from 'react';
@@ -449,10 +450,7 @@ export default function HomebookScreen({ screen }: Props) {
       {screen === 'Downloads' && <DownloadsPanel />}
 
       {screen === 'History' && (
-        <View style={styles.emptyCard}>
-          <Text style={styles.emptyTitle}>Your viewing history is empty</Text>
-          <Text style={styles.emptyText}>Your watched media and saved playback positions will appear here.</Text>
-        </View>
+        <HistoryPanel />
       )}
 
       <View style={styles.footer}>
