@@ -25,6 +25,8 @@ jobs:
         run: npm ci
       - name: Test search service
         run: npm run test:server
+      - name: Build search service container
+        run: docker build --tag homebook-search-service:ci .
       - name: Check Electron main-process syntax
         run: |
           node --check electron/main.cjs
