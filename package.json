@@ -44,7 +44,9 @@
     "web": "expo start --web",
     "lint": "expo lint",
     "dev": "electron electron/main.cjs",
-    "dev:web": "expo start --web"
+    "dev:web": "expo start --web",
+    "server": "node server/index.cjs",
+    "test:server": "node --test server/*.test.cjs"
   },
   "private": true
 }
