@@ -42,7 +42,7 @@ jobs:
               -H "Accept: application/vnd.github+json" \
               -H "Authorization: Bearer ${GITHUB_TOKEN}" \
               https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/workflows/homebook-checks.yml/dispatches \
-              -d "{\"ref\":\" ${GITHUB_HEAD_REF} \"}"
+              -d "{\"ref\":\"\${GITHUB_HEAD_REF}\"}"
           fi
       - name: Install locked dependencies
         run: npm ci
