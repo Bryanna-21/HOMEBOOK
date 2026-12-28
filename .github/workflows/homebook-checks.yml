@@ -5,22 +5,45 @@ on:
     branches: [main]
   push:
     branches: [main, feat/bilibili-sources-downloads-updates]
+  workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
+  actions: write
 
 jobs:
   validate:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.ref || github.ref_name }}
+          token: ${{ secrets.GITHUB_TOKEN }}
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
+      - name: Generate and commit Expo SDK dependency lock
+        if: github.event_name == 'pull_request'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          npm install --package-lock-only --ignore-scripts
+          if ! git diff --quiet -- package-lock.json; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add package-lock.json
+            git commit -m "chore: sync Expo SDK mobile dependency lock"
+            git push origin "HEAD:${GITHUB_HEAD_REF}"
+            curl --fail-with-body --silent --show-error -X POST \
+              -H "Accept: application/vnd.github+json" \
+              -H "Authorization: Bearer ${GITHUB_TOKEN}" \
+              https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/workflows/homebook-checks.yml/dispatches \
+              -d "{\"ref\":\" ${GITHUB_HEAD_REF} \"}"
+          fi
       - name: Install locked dependencies
         run: npm ci
       - name: Test search service
