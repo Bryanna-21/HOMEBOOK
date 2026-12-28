@@ -3,10 +3,15 @@ const { URL, URLSearchParams } = require("node:url");
 const { isIP } = require("node:net");
 
 const PORT = Number(process.env.PORT || 8787);
+if (!Number.isInteger(PORT) || PORT < 1 || PORT > 65535) {
+  throw new Error("PORT must be an integer between 1 and 65535.");
+}
 const REQUEST_TIMEOUT_MS = 12000;
 const MAX_RESULTS = 30;
 const WINDOW_MS = 60_000;
 const MAX_REQUESTS_PER_WINDOW = 30;
+const MAX_TRACKED_CLIENTS = 10_000;
+const MAX_UPSTREAM_BYTES = 1_048_576;
 const clients = new Map();
 
 function configuredUpstream() {
@@ -76,6 +81,12 @@ function consumeRateLimit(ip) {
   const now = Date.now();
   const current = clients.get(ip);
   if (!current || now - current.startedAt >= WINDOW_MS) {
+    if (!current && clients.size >= MAX_TRACKED_CLIENTS) {
+      for (const [clientIp, entry] of clients) {
+        if (now - entry.startedAt >= WINDOW_MS) clients.delete(clientIp);
+      }
+      if (clients.size >= MAX_TRACKED_CLIENTS) return false;
+    }
     clients.set(ip, { startedAt: now, count: 1 });
     return true;
   }
@@ -96,6 +107,34 @@ function sendJson(response, status, payload, origin) {
     } : {}),
   });
   response.end(JSON.stringify(payload));
+}
+
+async function readLimitedJson(upstreamResponse) {
+  const declaredLength = Number(upstreamResponse.headers.get("content-length"));
+  if (Number.isFinite(declaredLength) && declaredLength > MAX_UPSTREAM_BYTES) {
+    throw new Error("The authorized provider response is too large.");
+  }
+  if (!upstreamResponse.body) throw new Error("The authorized provider response is empty.");
+  const reader = upstreamResponse.body.getReader();
+  const chunks = [];
+  let total = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > MAX_UPSTREAM_BYTES) {
+      await reader.cancel();
+      throw new Error("The authorized provider response is too large.");
+    }
+    chunks.push(value);
+  }
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return JSON.parse(new TextDecoder().decode(bytes));
 }
 
 async function handleRequest(request, response) {
@@ -123,6 +162,10 @@ async function handleRequest(request, response) {
     return;
   }
   if (url.pathname === "/health") {
+    if (request.method !== "GET") {
+      sendJson(response, 405, { error: "Method not allowed." }, origin);
+      return;
+    }
     sendJson(response, 200, { status: "ok", providerConfigured: Boolean(configuredUpstream()) }, origin);
     return;
   }
@@ -169,7 +212,7 @@ async function handleRequest(request, response) {
       }, origin);
       return;
     }
-    const payload = await upstreamResponse.json();
+    const payload = await readLimitedJson(upstreamResponse);
     sendJson(response, 200, normalizeResponse(payload), origin);
   } catch {
     sendJson(response, 502, { error: "The authorized provider search service is unavailable or returned invalid data." }, origin);
@@ -187,9 +230,12 @@ function createServer() {
 
 if (require.main === module) {
   const server = createServer();
+  server.requestTimeout = 15_000;
+  server.headersTimeout = 10_000;
+  server.keepAliveTimeout = 5_000;
   server.listen(PORT, "0.0.0.0", () => {
     console.log(`HOMEBOOK search service listening on port ${PORT}`);
   });
 }
 
-module.exports = { createServer, normalizeResponse, normalizeItem, configuredUpstream };
+module.exports = { createServer, normalizeResponse, normalizeItem, configuredUpstream, readLimitedJson };
