@@ -4,6 +4,7 @@ import {
   Pressable,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from 'react-native';
 
@@ -45,6 +46,8 @@ export default function MediaLibraryPanel() {
     error: libraryError,
     addMedia,
     addMediaBatch,
+    toggleFavorite,
+    removeMedia,
   } = useMediaLibrary();
 
   const desktop =
@@ -52,12 +55,60 @@ export default function MediaLibraryPanel() {
     window.homebookDesktop?.platform === 'desktop';
 
   const [selectedMedia, setSelectedMedia] = useState<typeof media[number] | null>(null);
+  const [query, setQuery] = useState('');
+  const [filter, setFilter] = useState<'all' | 'favorites' | 'video'>('all');
+  const [sort, setSort] = useState<'recent' | 'title' | 'largest'>('recent');
+  const [removingId, setRemovingId] = useState<string | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
   const [importing, setImporting] = useState(false);
   const [scanning, setScanning] = useState(false);
   const [confirmScan, setConfirmScan] = useState(false);
   const [progress, setProgress] = useState<ScanProgress | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  const visibleMedia = [...media]
+    .filter((item) => {
+      const matchesQuery = `${item.title} ${item.fileName}`.toLowerCase().includes(query.trim().toLowerCase());
+      const matchesFilter = filter === 'all' || (filter === 'favorites' ? item.isFavorite : item.type === 'video');
+      return matchesQuery && matchesFilter;
+    })
+    .sort((a, b) => {
+      if (sort === 'title') return a.title.localeCompare(b.title);
+      if (sort === 'largest') return (b.sizeBytes ?? 0) - (a.sizeBytes ?? 0);
+      return b.addedAt - a.addedAt;
+    });
+
+  async function handleFavorite(item: typeof media[number]) {
+    setBusyId(item.id);
+    setError(null);
+    try {
+      await toggleFavorite(item);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not update favourite.');
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function handleRemove(item: typeof media[number]) {
+    if (removingId !== item.id) {
+      setRemovingId(item.id);
+      return;
+    }
+    setBusyId(item.id);
+    setError(null);
+    try {
+      await removeMedia(item.id);
+      setRemovingId(null);
+      if (selectedMedia?.id === item.id) setSelectedMedia(null);
+      setMessage(`${item.title} was removed from your library. The original file was left untouched.`);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not remove this library entry.');
+    } finally {
+      setBusyId(null);
+    }
+  }
 
   async function handleImport() {
     setImporting(true);
@@ -278,6 +329,42 @@ export default function MediaLibraryPanel() {
         <Text style={styles.error}>{error || libraryError}</Text>
       )}
 
+      {media.length > 0 && (
+        <View style={styles.libraryControls}>
+          <TextInput
+            value={query}
+            onChangeText={setQuery}
+            placeholder="Find a title or filename…"
+            placeholderTextColor={COLORS.muted}
+            accessibilityLabel="Search your library"
+            style={styles.librarySearch}
+          />
+          <View style={styles.controlGroup}>
+            {([
+              ['all', 'All'],
+              ['favorites', 'Favourites'],
+              ['video', 'Videos'],
+            ] as const).map(([value, label]) => (
+              <Pressable key={value} onPress={() => setFilter(value)} style={[styles.filterChip, filter === value && styles.filterChipActive]}>
+                <Text style={[styles.filterChipText, filter === value && styles.filterChipTextActive]}>{label}</Text>
+              </Pressable>
+            ))}
+          </View>
+          <View style={styles.controlGroup}>
+            <Text style={styles.sortLabel}>SORT</Text>
+            {([
+              ['recent', 'Recently added'],
+              ['title', 'Title'],
+              ['largest', 'Largest'],
+            ] as const).map(([value, label]) => (
+              <Pressable key={value} onPress={() => setSort(value)} style={[styles.sortChip, sort === value && styles.sortChipActive]}>
+                <Text style={[styles.sortChipText, sort === value && styles.sortChipTextActive]}>{label}</Text>
+              </Pressable>
+            ))}
+          </View>
+        </View>
+      )}
+
       {selectedMedia && (
         <LocalVideoPlayer
           media={selectedMedia}
@@ -299,19 +386,21 @@ export default function MediaLibraryPanel() {
             in place; your original videos remain untouched.
           </Text>
         </View>
+      ) : visibleMedia.length === 0 ? (
+        <View style={styles.empty}>
+          <Text style={styles.emptyTitle}>{media.length === 0 ? 'Your library starts here.' : 'No matching videos.'}</Text>
+          <Text style={styles.emptyText}>{media.length === 0 ? 'Add a video or scan your computer.' : 'Try another search, filter, or sort setting.'}</Text>
+        </View>
       ) : (
         <View style={styles.list}>
-          {media.map((item) => (
-            <Pressable
-              key={item.id}
-              accessibilityRole="button"
-              accessibilityLabel={`Play ${item.title}`}
-              onPress={() => setSelectedMedia(item)}
-              style={({ pressed }) => [
-                styles.mediaRow,
-                pressed && styles.pressed,
-              ]}
-            >
+          {visibleMedia.map((item) => (
+            <View key={item.id} style={styles.mediaRow}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Play ${item.title}`}
+                onPress={() => setSelectedMedia(item)}
+                style={styles.playArea}
+              >
               <View style={styles.mediaIcon}>
                 <Text style={styles.mediaIconText}>▶</Text>
               </View>
@@ -329,7 +418,21 @@ export default function MediaLibraryPanel() {
               <View style={styles.indexedTag}>
                 <Text style={styles.indexedTagText}>PLAY</Text>
               </View>
-            </Pressable>
+              </Pressable>
+              <View style={styles.itemActions}>
+                <Pressable accessibilityRole="button" accessibilityLabel={item.isFavorite ? 'Remove from favourites' : 'Add to favourites'} disabled={busyId === item.id} onPress={() => void handleFavorite(item)} style={styles.itemAction}>
+                  <Text style={[styles.itemActionText, item.isFavorite && styles.favoriteActive]}>{item.isFavorite ? '★' : '☆'}</Text>
+                </Pressable>
+                <Pressable accessibilityRole="button" accessibilityLabel={removingId === item.id ? 'Confirm removal' : 'Remove from library'} disabled={busyId === item.id} onPress={() => void handleRemove(item)} style={[styles.itemAction, removingId === item.id && styles.removeConfirm]}>
+                  <Text style={[styles.itemActionText, removingId === item.id && styles.removeConfirmText]}>{removingId === item.id ? 'CONFIRM' : 'REMOVE'}</Text>
+                </Pressable>
+                {removingId === item.id && (
+                  <Pressable onPress={() => setRemovingId(null)} style={styles.cancelRemove}>
+                    <Text style={styles.cancelRemoveText}>Cancel</Text>
+                  </Pressable>
+                )}
+              </View>
+            </View>
           ))}
         </View>
       )}
@@ -517,6 +620,45 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     maxWidth: 460,
   },
+  libraryControls: {
+    gap: 10,
+    padding: 13,
+    borderRadius: 13,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    backgroundColor: COLORS.surface,
+  },
+  librarySearch: {
+    minHeight: 42,
+    color: COLORS.text,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: 9,
+    paddingHorizontal: 12,
+    fontSize: 12,
+    outlineStyle: 'none',
+  } as any,
+  controlGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 7,
+  },
+  filterChip: {
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+  },
+  filterChipActive: { borderColor: COLORS.primary, backgroundColor: COLORS.raised },
+  filterChipText: { color: COLORS.muted, fontSize: 10, fontWeight: '700' },
+  filterChipTextActive: { color: COLORS.primary },
+  sortLabel: { color: COLORS.muted, fontSize: 9, fontWeight: '900', letterSpacing: 1 },
+  sortChip: { paddingHorizontal: 9, paddingVertical: 7, borderRadius: 8, backgroundColor: COLORS.raised },
+  sortChipActive: { borderWidth: 1, borderColor: COLORS.primary },
+  sortChipText: { color: COLORS.muted, fontSize: 9 },
+  sortChipTextActive: { color: COLORS.primary, fontWeight: '800' },
   list: {
     gap: 9,
   },
@@ -531,6 +673,15 @@ const styles = StyleSheet.create({
     borderColor: COLORS.border,
     backgroundColor: COLORS.surface,
   },
+  playArea: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  itemActions: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  itemAction: { minWidth: 30, minHeight: 32, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 5 },
+  itemActionText: { color: COLORS.muted, fontSize: 9, fontWeight: '900' },
+  favoriteActive: { color: '#F4C76A', fontSize: 18 },
+  removeConfirm: { backgroundColor: '#40202A', borderRadius: 6 },
+  removeConfirmText: { color: COLORS.danger },
+  cancelRemove: { paddingHorizontal: 5 },
+  cancelRemoveText: { color: COLORS.muted, fontSize: 9 },
   mediaIcon: {
     width: 42,
     height: 42,
