@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Image } from 'expo-image';
 import { Linking, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-import { MEDIA_SOURCES } from '@/features/sources/registry';
+import { buildSourceSearchUrl, MEDIA_SOURCES } from '@/features/sources/registry';
 import { searchMedia } from '@/features/sources/search-client';
 import type { MediaSearchResult, MediaSearchState } from '@/features/sources/search-types';
 
@@ -38,6 +38,23 @@ export default function SourceSearchPanel() {
           message: error instanceof Error ? error.message : 'Search failed. Please try again.',
         });
       }
+    }
+  }
+
+  async function openProviderSearch(sourceId: string) {
+    const source = enabledSources.find((item) => item.id === sourceId);
+    if (!source) return;
+
+    const trimmed = query.trim();
+    if (!trimmed) {
+      setState({ status: 'error', message: 'Enter a title before opening provider search.' });
+      return;
+    }
+
+    try {
+      await Linking.openURL(buildSourceSearchUrl(source, trimmed));
+    } catch {
+      setState({ status: 'error', message: 'Could not open the provider search page.' });
     }
   }
 
@@ -104,9 +121,9 @@ export default function SourceSearchPanel() {
               <Text style={styles.sourceName}>{source.name}</Text>
               <Text style={styles.sourceUrl}>{source.baseUrl.replace('https://', '')}</Text>
             </View>
-            <View style={styles.enabled}><View style={styles.dot} /><Text style={styles.enabledText}>READY</Text></View>
+            <View style={styles.pending}><Text style={styles.pendingText}>API PENDING</Text></View>
           </View>
-          <Text style={styles.description}>Search results appear in Homebook when the authorized search service is configured.</Text>
+          <Text style={styles.description}>In-app catalogue search is not connected yet. It will activate when an authorized provider service is configured.</Text>
           <Pressable
             accessibilityRole="button"
             onPress={() => searchSource(source.id)}
@@ -115,7 +132,15 @@ export default function SourceSearchPanel() {
           >
             <Text style={styles.buttonText}>{state.status === 'loading' ? 'Searching…' : `Search ${source.name}`}</Text>
           </Pressable>
-          <Text style={styles.note}>Opening a result uses its provider page. In-app playback requires a separately authorized playback integration.</Text>
+          <Pressable
+            accessibilityRole="link"
+            onPress={() => openProviderSearch(source.id)}
+            disabled={!query.trim()}
+            style={({ pressed }) => [styles.secondaryButton, !query.trim() && styles.buttonMuted, pressed && styles.pressed]}
+          >
+            <Text style={styles.secondaryButtonText}>Browse {source.name} directly ↗</Text>
+          </Pressable>
+          <Text style={styles.note}>Direct browsing opens the provider website. In-app playback requires a separate authorized playback integration.</Text>
         </View>
       ))}
 
@@ -154,13 +179,14 @@ const styles = StyleSheet.create({
   sourceCopy: { flex: 1, gap: 3 },
   sourceName: { color: C.text, fontSize: 15, fontWeight: '800' },
   sourceUrl: { color: C.muted, fontSize: 11 },
-  enabled: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-  dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: '#40D99B' },
-  enabledText: { color: '#40D99B', fontSize: 9, fontWeight: '900', letterSpacing: 1 },
+  pending: { borderWidth: 1, borderColor: '#806B3B', borderRadius: 7, paddingHorizontal: 7, paddingVertical: 4 },
+  pendingText: { color: '#E4C47A', fontSize: 9, fontWeight: '900', letterSpacing: 0.7 },
   description: { color: C.muted, fontSize: 12, lineHeight: 18 },
   button: { minHeight: 45, borderRadius: 11, backgroundColor: C.primary, alignItems: 'center', justifyContent: 'center' },
   buttonMuted: { opacity: 0.45 },
   buttonText: { color: '#03111A', fontSize: 13, fontWeight: '900' },
+  secondaryButton: { minHeight: 42, borderRadius: 11, borderWidth: 1, borderColor: C.primary, alignItems: 'center', justifyContent: 'center' },
+  secondaryButtonText: { color: C.primary, fontSize: 12, fontWeight: '800' },
   note: { color: '#71879A', fontSize: 10, lineHeight: 15 },
   statusCard: { borderWidth: 1, borderColor: C.border, borderRadius: 14, backgroundColor: C.raised, padding: 15, gap: 6 },
   statusTitle: { color: C.text, fontSize: 13, fontWeight: '800' },
