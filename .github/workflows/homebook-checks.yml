@@ -23,6 +23,8 @@ jobs:
           cache: npm
       - name: Install locked dependencies
         run: npm ci
+      - name: Test search service
+        run: npm run test:server
       - name: Check Electron main-process syntax
         run: |
           node --check electron/main.cjs
