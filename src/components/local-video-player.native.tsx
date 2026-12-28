@@ -14,11 +14,14 @@ export default function LocalVideoPlayer({ media, onClose }: Props) {
     instance.timeUpdateEventInterval = 5;
   });
   const lastSavedAt = useRef(0);
-  const [state, setState] = useState({ loading: true, error: null as string | null, resumeMessage: '' });
+  const [state, setState] = useState({ mediaKey: media.id, loading: true, error: null as string | null, resumeMessage: '' });
+  const isCurrentMedia = state.mediaKey === media.id;
+  const isLoading = !isCurrentMedia || state.loading;
+  const error = isCurrentMedia ? state.error : null;
+  const resumeMessage = isCurrentMedia ? state.resumeMessage : '';
 
   useEffect(() => {
     let active = true;
-    setState({ loading: true, error: null, resumeMessage: '' });
     void resolveMediaUri(media.uri).then(async (uri) => {
       if (!active) return;
       await player.replaceAsync(uri);
@@ -28,14 +31,14 @@ export default function LocalVideoPlayer({ media, onClose }: Props) {
         const previous = history.find((entry) => entry.mediaId === media.id);
         if (previous && previous.positionMs > 2000) {
           player.currentTime = previous.positionMs / 1000;
-          if (active) setState((current) => ({ ...current, resumeMessage: 'Resumed from your last position' }));
+          if (active) setState({ mediaKey: media.id, loading: true, error: null, resumeMessage: 'Resumed from your last position' });
         }
       } catch {
         // History is optional; it must never block playback.
       }
-      if (active) setState((current) => ({ ...current, loading: false }));
+      if (active) setState((current) => ({ ...current, mediaKey: media.id, loading: false }));
     }).catch((cause) => {
-      if (active) setState((current) => ({ ...current, loading: false, error: cause instanceof Error ? cause.message : 'Unable to open this video.' }));
+      if (active) setState({ mediaKey: media.id, loading: false, resumeMessage: '', error: cause instanceof Error ? cause.message : 'Unable to open this video.' });
     });
     return () => { active = false; };
   }, [media.id, media.uri, player]);
@@ -76,10 +79,10 @@ export default function LocalVideoPlayer({ media, onClose }: Props) {
       </View>
       <View style={styles.videoFrame}>
         <VideoView player={player} style={styles.video} nativeControls contentFit="contain" fullscreenOptions={{ enable: true }} />
-        {state.loading && <View style={styles.loading}><ActivityIndicator color={COLORS.primary} size="large" /><Text style={styles.statusText}>Opening local video…</Text></View>}
-        {state.error && <View style={styles.loading}><Text style={styles.error}>{state.error}</Text></View>}
+        {isLoading && <View style={styles.loading}><ActivityIndicator color={COLORS.primary} size="large" /><Text style={styles.statusText}>Opening local video…</Text></View>}
+        {error && <View style={styles.loading}><Text style={styles.error}>{error}</Text></View>}
       </View>
-      <Text style={styles.hint}>{state.resumeMessage || 'Playback progress is saved automatically.'}</Text>
+      <Text style={styles.hint}>{resumeMessage || 'Playback progress is saved automatically.'}</Text>
     </View>
   );
 }
