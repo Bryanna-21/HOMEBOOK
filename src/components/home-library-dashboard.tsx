@@ -17,7 +17,7 @@ export default function HomeLibraryDashboard() {
   const visible = useMemo(() => media.filter((item) => {
     const text = `${item.title} ${item.fileName} ${item.genres.join(' ')}`.toLowerCase();
     const matchesQuery = text.includes(query.trim().toLowerCase());
-    const matchesCategory = category === 'For You' || (category === 'Movies' && item.type === 'movie') || (category === 'Series' && (item.type === 'series' || item.type === 'episode')) || (category === 'Favourites' && item.isFavorite) || (category === 'Recently Added' && Date.now() - item.addedAt < 30 * 24 * 60 * 60 * 1000);
+    const matchesCategory = category === 'For You' || (category === 'Movies' && item.type === 'movie') || (category === 'Series' && (item.type === 'series' || item.type === 'episode')) || (category === 'Favourites' && item.isFavorite) || category === 'Recently Added';
     return matchesQuery && matchesCategory;
   }).sort((a, b) => b.addedAt - a.addedAt), [media, query, category]);
   const continueItems = useMemo(() => history.map((record) => ({ record, media: media.find((item) => item.id === record.mediaId) })).filter((entry): entry is { record: typeof history[number]; media: MediaRecord } => Boolean(entry.media)), [history, media]);
