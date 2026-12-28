@@ -46,6 +46,8 @@ jobs:
           fi
       - name: Install locked dependencies
         run: npm ci
+      - name: Verify Expo SDK dependency compatibility
+        run: npx expo install --check
       - name: Test search service
         run: npm run test:server
       - name: Build search service container
