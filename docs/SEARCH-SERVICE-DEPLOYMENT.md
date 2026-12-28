@@ -25,9 +25,23 @@ The gateway validates the configured endpoint, refuses redirects, uses a 12-seco
 
 **Important:** these environment variables do not grant Bilibili permission. Do not populate them with an unofficial scraper, undocumented endpoint, or service that bypasses provider restrictions. Until an authorized endpoint and token are provided, searches correctly return HTTP 503.
 
-## Deploy
+## Deploy with Docker
 
-Deploy this folder as a Node.js 22 service on a platform that supports long-running HTTP processes. Set the environment variables in that platform's secret/configuration settings, expose HTTPS, and set the app's `EXPO_PUBLIC_HOMEBOOK_API_URL` to the public service base URL. Mobile clients cannot reach a backend running only on a developer's laptop; use a deployed HTTPS endpoint for Expo Go on physical devices.
+The repository includes a minimal Node.js 22 Alpine image. It runs as the unprivileged `node` user, contains only the server code, exposes port `8787`, and has a `/health` container health check.
+
+```sh
+docker build -t homebook-search-service .
+docker run --rm -p 8787:8787 \
+  -e PORT=8787 \
+  -e HOMEBOOK_ALLOWED_ORIGINS=https://your-homebook-domain.example \
+  -e HOMEBOOK_BILIBILI_AUTHORIZED_ENDPOINT=https://authorized.example/search \
+  -e HOMEBOOK_BILIBILI_AUTHORIZED_TOKEN=replace-me \
+  homebook-search-service
+```
+
+Supply real secrets through your host's secret manager, not shell history or committed files. The example endpoint and token above are placeholders, not a Bilibili integration. The Docker image can be deployed to any platform that runs OCI containers and provides a public HTTPS ingress. Configure the app's `EXPO_PUBLIC_HOMEBOOK_API_URL` to that public service base URL. Mobile clients cannot reach a backend running only on a developer's laptop; use a deployed HTTPS endpoint for Expo Go on physical devices.
+
+Do not publish the service with an empty or unofficial provider integration and describe it as live. Until an authorized endpoint and token are configured, searches correctly return HTTP 503.
 
 ## Tests
 
