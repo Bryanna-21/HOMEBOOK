@@ -42,7 +42,10 @@ export async function importMediaFile(): Promise<StoredMediaFile | null> {
   }
 
   const destination = `${directory}homebook-media/`;
-  await FileSystem.makeDirectoryAsync(destination, { intermediates: true });
+  const directoryInfo = await FileSystem.getInfoAsync(destination);
+  if (!directoryInfo.exists) {
+    await FileSystem.makeDirectoryAsync(destination, { intermediates: true });
+  }
 
   const storedUri = `${destination}${id}.${getExtension(fileName)}`;
   await FileSystem.copyAsync({ from: asset.uri, to: storedUri });
