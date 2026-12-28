@@ -98,7 +98,7 @@ const styles = StyleSheet.create({
   closeText: { color: COLORS.text, fontSize: 15, fontWeight: '800' },
   videoFrame: { width: '100%', aspectRatio: 16 / 9, minHeight: 180, maxHeight: 620, overflow: 'hidden', borderRadius: 10, backgroundColor: '#000000', justifyContent: 'center' },
   video: { width: '100%', height: '100%' },
-  loading: { ...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center', padding: 20, gap: 12, backgroundColor: '#000000A8' },
+  loading: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center', padding: 20, gap: 12, backgroundColor: '#000000A8' },
   statusText: { color: COLORS.muted, fontSize: 12 },
   error: { color: COLORS.danger, fontSize: 12, lineHeight: 19 },
   hint: { color: COLORS.muted, fontSize: 10 },
