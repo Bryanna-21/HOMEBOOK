@@ -1,0 +1,71 @@
+name: HOMEBOOK EAS Update
+
+on:
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: Update channel (must match an installed build)
+        required: true
+        type: choice
+        options:
+          - preview
+          - production
+      message:
+        description: Short description of this update
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install locked dependencies
+        run: npm ci
+
+      - name: Verify Expo Update is fully configured
+        run: |
+          npx expo config --type public --json > /tmp/homebook-expo-config.json
+          node <<'NODE'
+          const fs = require('node:fs');
+          const config = JSON.parse(fs.readFileSync('/tmp/homebook-expo-config.json', 'utf8'));
+          const missing = [];
+          if (!config.extra?.eas?.projectId) missing.push('expo.extra.eas.projectId (run eas init)');
+          if (!config.updates?.url?.startsWith('https://u.expo.dev/')) missing.push('expo.updates.url (run eas update:configure)');
+          if (!config.runtimeVersion) missing.push('expo.runtimeVersion (run eas update:configure)');
+          const pkg = require('./package.json');
+          if (!pkg.dependencies?.['expo-updates']) missing.push('expo-updates dependency (run npx expo install expo-updates)');
+          if (missing.length) {
+            console.error('EAS Update is not ready. Missing configuration:');
+            for (const item of missing) console.error(' - ' + item);
+            process.exit(1);
+          }
+          console.log('EAS Update configuration is present.');
+          NODE
+
+      - name: Publish update
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          UPDATE_CHANNEL: ${{ inputs.channel }}
+          UPDATE_MESSAGE: ${{ inputs.message }}
+        run: |
+          if [ -z "$EXPO_TOKEN" ]; then
+            echo "::error::Add EXPO_TOKEN to repository Actions secrets."
+            exit 1
+          fi
+          npx --yes eas-cli@latest update \
+            --channel "$UPDATE_CHANNEL" \
+            --message "$UPDATE_MESSAGE" \
+            --non-interactive
