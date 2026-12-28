@@ -39,3 +39,51 @@ test("drops invalid records and bounds result lists", () => {
 test("rejects a malformed provider payload", () => {
   assert.throws(() => normalizeResponse(null), /invalid response/i);
 });
+
+
+test("health endpoint is reachable and rejects unsupported methods", async (t) => {
+  const { createServer } = require("./index.cjs");
+  const server = createServer();
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  t.after(() => new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve())));
+  const address = server.address();
+  const base = `http://127.0.0.1:${address.port}`;
+
+  const health = await fetch(`${base}/health`);
+  assert.equal(health.status, 200);
+  assert.equal((await health.json()).status, "ok");
+
+  const wrongMethod = await fetch(`${base}/health`, { method: "POST" });
+  assert.equal(wrongMethod.status, 405);
+});
+
+test("search route fails closed until the authorized provider is configured", async (t) => {
+  const previousEndpoint = process.env.HOMEBOOK_BILIBILI_AUTHORIZED_ENDPOINT;
+  const previousToken = process.env.HOMEBOOK_BILIBILI_AUTHORIZED_TOKEN;
+  delete process.env.HOMEBOOK_BILIBILI_AUTHORIZED_ENDPOINT;
+  delete process.env.HOMEBOOK_BILIBILI_AUTHORIZED_TOKEN;
+
+  const { createServer } = require("./index.cjs");
+  const server = createServer();
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  t.after(() => new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve())));
+  t.after(() => {
+    if (previousEndpoint === undefined) delete process.env.HOMEBOOK_BILIBILI_AUTHORIZED_ENDPOINT;
+    else process.env.HOMEBOOK_BILIBILI_AUTHORIZED_ENDPOINT = previousEndpoint;
+    if (previousToken === undefined) delete process.env.HOMEBOOK_BILIBILI_AUTHORIZED_TOKEN;
+    else process.env.HOMEBOOK_BILIBILI_AUTHORIZED_TOKEN = previousToken;
+  });
+
+  const address = server.address();
+  const response = await fetch(`http://127.0.0.1:${address.port}/v1/media/search?source=bilibili&q=example`);
+  assert.equal(response.status, 503);
+  assert.match((await response.json()).error, /not configured/i);
+});
+
+test("rejects oversized upstream provider responses", async () => {
+  const { readLimitedJson } = require("./index.cjs");
+  const oversized = new Response("x".repeat(1_048_577), {
+    headers: { "content-type": "application/json" },
+  });
+  await assert.rejects(readLimitedJson(oversized), /too large/i);
+});
