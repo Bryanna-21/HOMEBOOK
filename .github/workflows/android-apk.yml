@@ -1,4 +1,4 @@
-name: HOMEBOOK Android APK
+name: Homebook android compiler
 
 on:
   pull_request:
