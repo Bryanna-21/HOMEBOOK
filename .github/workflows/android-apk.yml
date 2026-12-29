@@ -9,7 +9,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: homebook-android-\${{ github.ref }}
+  group: homebook-android-build
   cancel-in-progress: true
 
 jobs:
