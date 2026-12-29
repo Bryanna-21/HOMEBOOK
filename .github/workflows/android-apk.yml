@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: android-apk-${{ github.ref }}
@@ -14,7 +14,7 @@ concurrency:
 
 jobs:
   build-android-apk:
-    name: Compile installable Android debug APK
+    name: Compile and publish installable Android APK
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -55,10 +55,18 @@ jobs:
         working-directory: android
         run: ./gradlew assembleDebug --no-daemon
 
-      - name: Upload installable APK
-        uses: actions/upload-artifact@v4
+      - name: Name APK for download
+        if: github.event_name == 'workflow_dispatch'
+        run: cp android/app/build/outputs/apk/debug/app-debug.apk HOMEBOOK-debug.apk
+
+      - name: Publish direct APK download on GitHub Releases
+        if: github.event_name == 'workflow_dispatch'
+        uses: softprops/action-gh-release@v2
         with:
-          name: HOMEBOOK-android-debug-apk
-          path: android/app/build/outputs/apk/debug/*.apk
-          if-no-files-found: error
-          retention-days: 14
+          tag_name: android-apk-latest
+          name: HOMEBOOK Android APK (latest)
+          prerelease: true
+          make_latest: false
+          overwrite_files: true
+          fail_on_unmatched_files: true
+          files: HOMEBOOK-debug.apk
