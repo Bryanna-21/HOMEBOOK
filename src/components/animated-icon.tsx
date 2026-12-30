@@ -1,9 +1,9 @@
-import { ImageBackground } from 'expo-image';
 import * as SplashScreen from 'expo-splash-screen';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Animated,
   Easing,
+  ImageBackground,
   StyleSheet,
   Text,
   View,
@@ -11,98 +11,119 @@ import {
 
 export function AnimatedSplashOverlay() {
   const [visible, setVisible] = useState(true);
-  const started = useRef(false);
-  const [opacity] = useState(() => new Animated.Value(0));
-  const [scale] = useState(() => new Animated.Value(0.96));
-  const [progress] = useState(() => new Animated.Value(0));
+  const [motion] = useState(() => ({
+    opacity: new Animated.Value(1),
+    scale: new Animated.Value(0.96),
+    progress: new Animated.Value(0),
+    dots: [
+      new Animated.Value(0.35),
+      new Animated.Value(0.35),
+      new Animated.Value(0.35),
+    ],
+  }));
+  const { opacity, scale, progress, dots } = motion;
 
-  const startAnimation = useCallback(() => {
-    if (started.current) return;
-    started.current = true;
+  useEffect(() => {
+    // The root layout dismisses the OS splash as soon as React has laid out.
+    // This animation is an independent branded transition.
+    void SplashScreen.hideAsync().catch(() => undefined);
 
-    SplashScreen.hideAsync().catch(() => undefined);
-
-    Animated.parallel([
+    const shimmer = Animated.loop(
       Animated.sequence([
-        Animated.timing(opacity, {
+        Animated.timing(progress, {
           toValue: 1,
-          duration: 650,
-          easing: Easing.out(Easing.cubic),
+          duration: 1050,
+          easing: Easing.inOut(Easing.ease),
           useNativeDriver: true,
         }),
-        Animated.delay(1450),
+        Animated.timing(progress, {
+          toValue: 0,
+          duration: 0,
+          useNativeDriver: true,
+        }),
+      ]),
+      { iterations: 3 },
+    );
+
+    const dotAnimations = dots.map((dot, index) =>
+      Animated.loop(
+        Animated.sequence([
+          Animated.delay(index * 170),
+          Animated.timing(dot, {
+            toValue: 1,
+            duration: 300,
+            easing: Easing.out(Easing.cubic),
+            useNativeDriver: true,
+          }),
+          Animated.timing(dot, {
+            toValue: 0.35,
+            duration: 420,
+            easing: Easing.inOut(Easing.ease),
+            useNativeDriver: true,
+          }),
+          Animated.delay((2 - index) * 170),
+        ]),
+        { iterations: 4 },
+      ),
+    );
+
+    shimmer.start();
+    dotAnimations.forEach((animation) => animation.start());
+
+    Animated.parallel([
+      Animated.timing(scale, {
+        toValue: 1,
+        duration: 900,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }),
+      Animated.sequence([
+        Animated.delay(2350),
         Animated.timing(opacity, {
           toValue: 0,
-          duration: 550,
+          duration: 500,
           easing: Easing.inOut(Easing.ease),
           useNativeDriver: true,
         }),
       ]),
-      Animated.timing(scale, {
-        toValue: 1,
-        duration: 850,
-        easing: Easing.out(Easing.cubic),
-        useNativeDriver: true,
-      }),
-      Animated.loop(
-        Animated.sequence([
-          Animated.timing(progress, {
-            toValue: 1,
-            duration: 850,
-            easing: Easing.inOut(Easing.ease),
-            useNativeDriver: true,
-          }),
-          Animated.timing(progress, {
-            toValue: 0,
-            duration: 850,
-            easing: Easing.inOut(Easing.ease),
-            useNativeDriver: true,
-          }),
-        ]),
-        { iterations: 2 },
-      ),
     ]).start(({ finished }) => {
       if (finished) setVisible(false);
     });
-  }, [opacity, progress, scale]);
 
-  useEffect(() => {
     return () => {
+      shimmer.stop();
+      dotAnimations.forEach((animation) => animation.stop());
       opacity.stopAnimation();
       scale.stopAnimation();
       progress.stopAnimation();
+      dots.forEach((dot) => dot.stopAnimation());
     };
-  }, [opacity, progress, scale]);
+  }, [dots, opacity, progress, scale]);
 
   if (!visible) return null;
 
   const progressTranslate = progress.interpolate({
     inputRange: [0, 1],
-    outputRange: [-42, 42],
+    outputRange: [-76, 76],
   });
 
   return (
     <Animated.View
-      onLayout={startAnimation}
       pointerEvents="none"
       style={[styles.overlay, { opacity }]}
+      accessibilityLabel="Homebook is starting"
+      accessibilityRole="progressbar"
     >
       <ImageBackground
         source={require('@/assets/images/homebook-splash.png')}
-        contentFit="cover"
+        resizeMode="cover"
         style={StyleSheet.absoluteFill}
       />
       <View style={styles.scrim} />
 
-      <Animated.View
-        style={[
-          styles.content,
-          { transform: [{ scale }] },
-        ]}
-      >
+      <Animated.View style={[styles.content, { transform: [{ scale }] }]}>
         <Text style={styles.brand}>HOMEBOOK</Text>
-        <View style={styles.rule} />
-        <Text style={styles.byline}>BY X EXILE</Text>
+        <Text style={styles.tagline}>YOUR MEDIA. YOUR SPACE.</Text>
 
         <View style={styles.loadingTrack}>
           <Animated.View
@@ -112,7 +133,23 @@ export function AnimatedSplashOverlay() {
             ]}
           />
         </View>
-        <Text style={styles.loadingText}>PREPARING YOUR MEDIA SPACE</Text>
+
+        <View style={styles.loadingStatus}>
+          <Text style={styles.loadingText}>PREPARING YOUR MEDIA SPACE</Text>
+          <View style={styles.dots}>
+            {dots.map((dot, index) => (
+              <Animated.View
+                key={index}
+                style={[styles.dot, { opacity: dot }]}
+              />
+            ))}
+          </View>
+        </View>
+
+        <View style={styles.companyMark}>
+          <View style={styles.rule} />
+          <Text style={styles.companyText}>X BY EXILE</Text>
+        </View>
       </Animated.View>
     </Animated.View>
   );
@@ -126,6 +163,7 @@ const styles = StyleSheet.create({
     elevation: 10000,
     alignItems: 'center',
     justifyContent: 'flex-end',
+    paddingHorizontal: 24,
     paddingBottom: 76,
     overflow: 'hidden',
   },
@@ -145,21 +183,15 @@ const styles = StyleSheet.create({
     textShadowColor: '#001B38',
     textShadowRadius: 18,
   },
-  rule: {
-    width: 92,
-    height: 2,
-    backgroundColor: '#28C7F2',
-    marginTop: 17,
-    marginBottom: 12,
-  },
-  byline: {
+  tagline: {
     color: '#B7D7E8',
-    fontSize: 10,
-    fontWeight: '800',
-    letterSpacing: 4,
+    fontSize: 9,
+    fontWeight: '700',
+    letterSpacing: 2.2,
+    marginTop: 10,
   },
   loadingTrack: {
-    width: 112,
+    width: 152,
     height: 3,
     backgroundColor: 'rgba(255,255,255,0.22)',
     overflow: 'hidden',
@@ -167,16 +199,50 @@ const styles = StyleSheet.create({
     borderRadius: 4,
   },
   loadingBeam: {
-    width: 42,
+    width: 46,
     height: 3,
     backgroundColor: '#28C7F2',
     borderRadius: 4,
+  },
+  loadingStatus: {
+    minHeight: 25,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 9,
+    marginTop: 12,
   },
   loadingText: {
     color: '#D1E2EE',
     fontSize: 8,
     fontWeight: '700',
-    letterSpacing: 2,
-    marginTop: 12,
+    letterSpacing: 1.5,
+  },
+  dots: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  dot: {
+    width: 3,
+    height: 3,
+    borderRadius: 2,
+    backgroundColor: '#28C7F2',
+  },
+  companyMark: {
+    alignItems: 'center',
+    marginTop: 30,
+    gap: 11,
+  },
+  rule: {
+    width: 64,
+    height: 1,
+    backgroundColor: 'rgba(40,199,242,0.7)',
+  },
+  companyText: {
+    color: '#B7D7E8',
+    fontSize: 9,
+    fontWeight: '900',
+    letterSpacing: 4,
   },
 });
