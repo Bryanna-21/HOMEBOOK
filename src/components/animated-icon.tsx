@@ -1,5 +1,5 @@
 import * as SplashScreen from 'expo-splash-screen';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Animated,
   Easing,
@@ -11,18 +11,21 @@ import {
 
 export function AnimatedSplashOverlay() {
   const [visible, setVisible] = useState(true);
-  const opacity = useRef(new Animated.Value(1)).current;
-  const scale = useRef(new Animated.Value(0.96)).current;
-  const progress = useRef(new Animated.Value(0)).current;
-  const dots = useRef([
-    new Animated.Value(0.35),
-    new Animated.Value(0.35),
-    new Animated.Value(0.35),
-  ]).current;
+  const [motion] = useState(() => ({
+    opacity: new Animated.Value(1),
+    scale: new Animated.Value(0.96),
+    progress: new Animated.Value(0),
+    dots: [
+      new Animated.Value(0.35),
+      new Animated.Value(0.35),
+      new Animated.Value(0.35),
+    ],
+  }));
+  const { opacity, scale, progress, dots } = motion;
 
   useEffect(() => {
-    // This is a branded transition, not the native splash-screen lifecycle.
     // The root layout dismisses the OS splash as soon as React has laid out.
+    // This animation is an independent branded transition.
     void SplashScreen.hideAsync().catch(() => undefined);
 
     const shimmer = Animated.loop(
