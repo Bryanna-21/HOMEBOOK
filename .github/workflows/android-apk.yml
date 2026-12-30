@@ -53,6 +53,7 @@ jobs:
             echo ''
             echo '# Release size optimizations'
             echo 'android.enableProguardInReleaseBuilds=true'
+            echo 'android.enableMinifyInReleaseBuilds=true'
             echo 'android.enableShrinkResourcesInReleaseBuilds=true'
             echo 'android.enablePngCrunchInReleaseBuilds=true'
             echo 'reactNativeArchitectures=arm64-v8a'
