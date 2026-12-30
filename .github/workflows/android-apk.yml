@@ -14,7 +14,7 @@ concurrency:
 
 jobs:
   build:
-    name: Build Homebook Android APK
+    name: Build optimized Homebook Android APK
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -47,33 +47,64 @@ jobs:
       - name: Generate native Android project
         run: npx expo prebuild --platform android --no-install --non-interactive
 
+      - name: Optimize Android release configuration
+        run: |
+          {
+            echo ''
+            echo '# Release size optimizations'
+            echo 'android.enableProguardInReleaseBuilds=true'
+            echo 'android.enableShrinkResourcesInReleaseBuilds=true'
+            echo 'android.enablePngCrunchInReleaseBuilds=true'
+            echo 'reactNativeArchitectures=arm64-v8a'
+          } >> android/gradle.properties
+          echo 'Configured R8 shrinking, resource shrinking, PNG crunching and ARM64-only native libraries.'
+          grep -E 'android.enable(Proguard|ShrinkResources|PngCrunch)|reactNativeArchitectures' android/gradle.properties
+
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Build debug APK
+      - name: Build optimized release APK
         working-directory: android
-        run: ./gradlew assembleDebug --no-daemon
+        run: ./gradlew assembleRelease --no-daemon
 
-      - name: Stage APK for direct release download
-        if: github.event_name == 'workflow_dispatch'
-        run: cp android/app/build/outputs/apk/debug/app-debug.apk HOMEBOOK-debug.apk
+      - name: Stage and inspect APK
+        run: |
+          APK="$(find android/app/build/outputs/apk/release -type f -name '*.apk' -size +1M -print -quit)"
+          if [ -z "$APK" ]; then
+            echo "::error::Release build did not produce a valid APK."
+            find android/app/build/outputs -type f -name '*.apk' -print || true
+            exit 1
+          fi
+          cp "$APK" HOMEBOOK-android-arm64.apk
+          SIZE_BYTES="$(stat -c%s HOMEBOOK-android-arm64.apk)"
+          SIZE_MB="$(awk "BEGIN { printf \"%.1f\", $SIZE_BYTES / 1048576 }")"
+          echo "APK_SIZE_MB=$SIZE_MB" >> "$GITHUB_ENV"
+          echo "Optimized APK size: $SIZE_MB MiB"
+          ls -lh HOMEBOOK-android-arm64.apk
+          if [ "$SIZE_BYTES" -gt 62914560 ]; then
+            echo "::warning::APK exceeds the 60 MiB target. Review the size report before release."
+          fi
 
-      - name: Upload APK build artifact
+      - name: Upload optimized APK build artifact
         uses: actions/upload-artifact@v4
         with:
-          name: HOMEBOOK-android-debug-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          name: HOMEBOOK-android-arm64-release-apk
+          path: HOMEBOOK-android-arm64.apk
           if-no-files-found: error
           retention-days: 14
 
-      - name: Publish APK as a direct GitHub Release asset
+      - name: Publish optimized APK as a direct GitHub Release asset
         if: github.event_name == 'workflow_dispatch'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: android-apk-latest
           name: HOMEBOOK Android APK (latest)
+          body: |
+            Optimized Android ARM64 release build.
+            APK size: ${{ env.APK_SIZE_MB }} MiB.
+            This build uses R8 code shrinking, Android resource shrinking, PNG crunching and ARM64-only native libraries.
           prerelease: true
           make_latest: false
           overwrite_files: true
           fail_on_unmatched_files: true
-          files: HOMEBOOK-debug.apk
+          files: HOMEBOOK-android-arm64.apk
